@@ -472,6 +472,7 @@ fn parse_jsonl_line_for_version(
             &["context", "model"],
             &["payload", "model"],
             &["payload", "model_name"],
+            &["payload", "thread_settings", "model"],
             &["payload", "turn_context", "model"],
         ],
     );
@@ -952,6 +953,25 @@ mod tests {
         assert_eq!(event.quota_reset_at_ms, Some(1_783_774_800_000));
         assert_eq!(event.plan.as_deref(), Some("plus"));
         assert!(event.authenticated_official_codex);
+    }
+
+    #[test]
+    fn inherits_model_from_thread_settings_for_token_usage_records() {
+        let mut state = ParserState::default();
+        let settings = r#"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-6-luna"}}}"#;
+        assert!(parse_jsonl_line_with_state(settings, &mut state)
+            .expect("thread settings")
+            .is_none());
+
+        let usage = r#"{"type":"token_usage_record","timestamp":"2026-11-24T07:17:56.418Z","payload":{"usage":{"input_tokens":282797,"cached_input_tokens":7040,"output_tokens":194}}}"#;
+        let event = parse_jsonl_line_with_state(usage, &mut state)
+            .expect("token usage record")
+            .expect("usage event");
+
+        assert_eq!(event.model, "gpt-6-luna");
+        assert_eq!(event.input_tokens, 282_797);
+        assert_eq!(event.cached_input_tokens, 7_040);
+        assert_eq!(event.output_tokens, 194);
     }
 
     #[test]

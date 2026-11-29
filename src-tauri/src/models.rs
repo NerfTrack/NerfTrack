@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const ALGORITHM_VERSION: &str = "nerftrack-token-api-equivalent-v6";
 /// This is deliberately independent from the SQLite schema and estimator versions.
 pub const PRICING_RULE_VERSION: &str = "models-dev-openai-pricing-v4";
-pub const RECONSTRUCTION_VERSION: &str = "weekly-window-reconstruction-v6";
+pub const RECONSTRUCTION_VERSION: &str = "weekly-window-reconstruction-v7";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]

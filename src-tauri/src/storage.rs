@@ -1735,6 +1735,7 @@ impl Database {
                     continue;
                 }
                 let fingerprint = event_fingerprint(event);
+                Self::remove_superseded_unknown_event(&transaction, event, &fingerprint)?;
                 if let Some(account_key) = event.account_key.as_deref() {
                     transaction.execute(
                         "INSERT OR IGNORE INTO accounts (account_key, plan, created_at_ms, last_seen_at_ms)
@@ -1825,6 +1826,30 @@ impl Database {
 
     pub fn rebuild_quotes(&mut self) -> Result<(), String> {
         self.rebuild_quotes_with_historical_sources(None)
+    }
+
+    fn remove_superseded_unknown_event(
+        transaction: &Transaction<'_>,
+        event: &UsageEvent,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        if event.model.trim().eq_ignore_ascii_case("unknown") {
+            return Ok(());
+        }
+        let mut unknown_event = event.clone();
+        unknown_event.model = "unknown".into();
+        let unknown_fingerprint = event_fingerprint(&unknown_event);
+        if unknown_fingerprint == fingerprint {
+            return Ok(());
+        }
+        transaction
+            .execute(
+                "DELETE FROM usage_events
+                 WHERE fingerprint=?1 AND model_id='unknown' AND eligible=0 AND pricing_status='pending'",
+                params![unknown_fingerprint],
+            )
+            .map_err(|_| "unable to replace superseded unknown usage event".to_string())?;
+        Ok(())
     }
 
     fn update_explicit_speed(
@@ -3989,6 +4014,37 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM quotes", [], |row| row.get(0))
             .expect("corrected graph");
         assert_eq!(quote_count, 1);
+
+        drop(database);
+        let _ = fs::remove_file(path);
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn historical_rebuild_replaces_unknown_usage_after_model_attribution_improves() {
+        let (mut database, path) = database();
+        let home = historical_home("unknown-model-attribution");
+        let usage = r#"{"type":"token_usage_record","timestamp":"2026-11-24T07:17:56.418Z","payload":{"usage":{"input_tokens":282797,"cached_input_tokens":7040,"output_tokens":194}}}"#;
+        let unknown = crate::parser::parse_jsonl_line(usage).expect("unknown model event");
+        assert_eq!(unknown.model, "unknown");
+        persist(&mut database, vec![unknown]);
+
+        let settings = r#"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-6-luna"}}}"#;
+        write_rollout(&home, &format!("{settings}\n{usage}\n"));
+        database
+            .rebuild_quotes_with_historical_sources(Some(&home))
+            .expect("model attribution rebuild");
+
+        let rows: (i64, String, i64, String) = database
+            .connection
+            .query_row(
+                "SELECT COUNT(*), MAX(model_id), MAX(eligible), MAX(pricing_status)
+                 FROM usage_events WHERE timestamp_ms=?1 AND input_tokens=282797 AND output_tokens=194",
+                [1_795_504_676_418_i64],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .expect("corrected usage event");
+        assert_eq!(rows, (1, "gpt-6-luna".into(), 1, "official".into()));
 
         drop(database);
         let _ = fs::remove_file(path);
