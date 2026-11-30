@@ -381,6 +381,40 @@ describe('UsageChart', () => {
     expect(path).not.toContain('L 944.00 ');
   });
 
+  it('uses the selected range when only a pending endpoint exists', () => {
+    const timestamp = Date.UTC(2026, 10, 29, 19, 20);
+    render(
+      <UsageChart
+        points={[
+          historyPoint({
+            timestamp,
+            estimatedWeeklyValueUsd: null,
+            observedCostUsd: null,
+            weeklyUsedPercent: 98,
+            resetAt: timestamp + 60 * 60 * 1000,
+            isFinalized: false,
+            isHeartbeat: true,
+            epoch: 2,
+            confidence: 'none',
+            percentageCoverage: null,
+          }),
+        ]}
+        annotations={[]}
+        range="1D"
+        reducedMotion={false}
+      />,
+    );
+
+    const labels = [...document.querySelectorAll('.chart-x-label')].map(
+      (label) => label.textContent,
+    );
+
+    expect(new Set(labels).size).toBeGreaterThan(1);
+    expect(labels.at(-1)).toBe(
+      new Date(timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+    );
+  });
+
   it('renders reset annotations as compact icons with hover text', () => {
     const points = getDemoHistory('1W').points;
     const timestamp = points[Math.floor(points.length / 2)].timestamp;

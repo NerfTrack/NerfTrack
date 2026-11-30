@@ -2710,10 +2710,14 @@ impl Database {
         let observed_cost = window_start
             .map(|start| self.sum_window_cost(start, latest.observed_at_ms, &latest))
             .transpose()?;
-        let (valid_observation_count, percentage_coverage, pricing_source) = active_window_id
-            .map(|window_id| self.window_summary(window_id))
-            .transpose()?
-            .unwrap_or((0, None, None));
+        let (valid_observation_count, percentage_coverage, pricing_source) = if expired {
+            (0, None, None)
+        } else {
+            active_window_id
+                .map(|window_id| self.window_summary(window_id))
+                .transpose()?
+                .unwrap_or((0, None, None))
+        };
         let previous = current.as_ref().and_then(|item| {
             points.iter().rev().find(|candidate| {
                 candidate.point.timestamp <= item.point.timestamp - Range::W1.duration_ms()

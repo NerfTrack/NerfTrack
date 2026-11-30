@@ -362,12 +362,14 @@ export function UsageChart({
     () => points.filter((point) => historySignal(point) !== null),
     [points],
   );
-  const rangeStart =
+  const availableRangeStart =
     signalPoints[0]?.timestamp ?? points[0]?.timestamp ?? Date.now() - rangeDurationMs[range];
   const rangeEnd =
     points.at(-1)?.timestamp ??
     signalPoints.at(-1)?.timestamp ??
-    rangeStart + rangeDurationMs[range];
+    availableRangeStart + rangeDurationMs[range];
+  const rangeStart =
+    rangeEnd <= availableRangeStart ? rangeEnd - rangeDurationMs[range] : availableRangeStart;
   const visibleDurationMs = Math.max(rangeEnd - rangeStart, 1);
   const noUsageThresholdMs = Math.max(2 * 60 * 60 * 1_000, visibleDurationMs / 240);
   const noUsageGaps = useMemo(

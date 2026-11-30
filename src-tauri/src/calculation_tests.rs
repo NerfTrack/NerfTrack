@@ -315,6 +315,10 @@ fn an_expired_window_is_not_reported_as_a_live_high_confidence_quote() {
     assert!(point.timestamp < RESET * 1000);
     let current = database.latest_quote().unwrap().unwrap();
     assert!(!matches!(current.confidence, Confidence::High));
+    assert_eq!(current.percentage_coverage, None);
+    assert_eq!(current.valid_observation_count, 0);
+    assert_eq!(current.weekly_used_percent, None);
+    assert_eq!(current.observed_cost_usd, None);
 }
 
 #[test]
